@@ -7,7 +7,7 @@ const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&
 const fr = t => esc(t).replace(/ ([:;?!»])/g, '\u00a0$1');
 const maj1 = t => t.charAt(0).toUpperCase() + t.slice(1);
 const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
-const NO = 'Année inconnue', TYPE = {E: 'Examen', B: 'Examen blanc', C: 'Contrôle continu', T: 'Entraînement', F: 'Examen, autre fac'};
+const NO = 'Année inconnue', TYPE = {E: 'Examen', B: 'Examen blanc', C: 'Contrôle continu', T: 'Entraînement', F: 'Examen FMPC Casablanca'};
 let Q = [], R = {}, K = {}, uid = '', sale = false, minuteur = 0, envoi = false, lu = false; // lu : réponses du compte bien reçues
 let serie = null, cour = null; // série affichée, question en cours
 
@@ -90,7 +90,7 @@ const PROFS = {
   'Anatomie': [[/Œil|Orbite/, 'Pr Bouazza et Pr Razzak'], [/Oreille|Larynx|nasales|Cou |cou et|thyroïde/, 'Pr Essaadi'], [/face|Face|bouche|buccale|orale|Articulation|peauciers|salivaires/, 'Pr Slimani'], [/Thalamus|thalamus/, 'Pr Louraoui et Pr Rghioui'], [/Moelle|Voies|Tronc|Cervelet|Hémisph|Ventric|Vascularisation de l'enc|embryo|Neuro|nerveux/, 'Pr Louraoui']]
 };
 const prof = q => (PROFS[q.m] || []).find(([r]) => r.test(q.c || ''))?.[1] || '';
-const GENRE = {E: 'Examens et partiels', B: 'Examens blancs', C: 'Contrôles continus', F: 'Examens d\'autres facs', T: 'Entraînement'}, QEN = {q: 'QE', h: 'Hors-QE'};
+const GENRE = {E: 'Examens et partiels', B: 'Examens blancs', C: 'Contrôles continus', F: 'FMPC Casablanca', T: 'Entraînement'}, QEN = {q: 'QE', h: 'Hors-QE'};
 // f = {m, p, c, t, a, e} : matière, prof, chapitre, genre, année, QE ; qui passe tous les filtres sauf celui nommé
 const passe = (q, f, sauf) => [['m', q.m], ['p', prof(q)], ['c', q.c], ['t', q.t], ['a', q.y], ['e', q.e || '']].every(([k, x]) => k === sauf || !f[k] || f[k] === x);
 function tri(f) {
