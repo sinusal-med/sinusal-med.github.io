@@ -2,6 +2,7 @@
 import {a as connecte} from './noyau-acces4.js';
 import {o as presence, r as litFiche, s as poseFiche, u as signale, y as litDoc} from './noyau-base2.js';
 import {PORTRAITS, STYLE, AFFIRMATIONS} from './profs.js?v=2';
+import {SEANCES, empreinte} from './pieges.js?v=1';
 
 const $ = i => document.getElementById(i), z = $('z');
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
@@ -114,7 +115,7 @@ function profs() {
   document.title = 'Comment chaque prof interroge · Sinusal';
   z.innerHTML = `<a class="rt" href="#">‹ Matières</a><h1>Comment chaque prof interroge</h1><p>Ses formules, ses pièges, ce qu'il vise, puis des QCM originaux écrits dans son esprit.</p>${Object.entries(groupe(PORTRAITS, 'm')).map(([m, l]) => `<h2>${esc(m)}</h2><div class="l">${l.map(p => { const s = Q.filter(q => q.s === p.t), f = s.filter(fait).length; return `<a href="#profs/${p.k}"><span>${esc(p.n)}<small>${esc(p.s)}</small><small>${fr(p.une)}</small></span><b>${f ? f + '/' : ''}${s.length} QCM</b></a>`; }).join('')}</div>`).join('')}`;
 }
-const onglets = (p, x) => AFFIRMATIONS[p.k] ? `<div class="ong"><a href="#profs/${p.k}"${x ? '' : ' aria-current="page"'}>Sa manière</a><a href="#profs/${p.k}/savoir"${x ? ' aria-current="page"' : ''}>Tout savoir : affirmations</a></div>` : '';
+const onglets = (p, x) => AFFIRMATIONS[p.k] ? `<div class="ong"><a href="#profs/${p.k}"${x ? '' : ' aria-current="page"'}>Sa manière</a><a href="#profs/${p.k}/savoir"${x === 1 ? ' aria-current="page"' : ''}>Tout savoir : affirmations</a>${SEANCES[p.k] ? `<a href="#profs/${p.k}/pieges"${x === 2 ? ' aria-current="page"' : ''}>Pièges par séance</a>` : ''}</div>` : '';
 // Réponses aux affirmations : gardées sur cet appareil, n° de chapitre.n° → 1 (vrai) ou 0 (faux)
 let VF = null, chap = 0;
 const cleVF = () => 'sinusal-affirmations:' + uid;
@@ -136,6 +137,40 @@ function affirmations(p) {
   if ($('ar')) $('ar').onclick = () => { ch.a.forEach((_, n) => delete v[id(i, n)]); pose(); affirmations(p); scrollTo(0, 0); };
   if ($('as')) $('as').onclick = () => { chap = i + 1; affirmations(p); scrollTo(0, 0); };
 }
+// Pièges par séance : chaque proposition d'annales se juge seule, « à cocher » ou « à laisser »
+let PG = null, PGl = {}, pgN = 10, pgR = null;
+const clePG = () => 'sinusal-pieges:' + uid;
+function propositions(x) {
+  if (PGl[x.k]) return PGl[x.k];
+  const voulu = new Set(x.h.split(' ')), o = new Map(), L = Q.filter(q => q.m === 'Physiologie' && !'TF'.includes(q.t) && x.c.test(q.c || ''));
+  const prend = tout => { for (const q of L) { const P = q.o.map(a => [empreinte(q.q, a[0]), a]); if (!tout && !P.some(([h, a]) => voulu.has(h))) continue;
+    for (const [h, a] of P) if ((voulu.has(h) || !/^(aucune?|toutes?) /i.test(a[0])) && (tout || a[1] || voulu.has(h)) && !o.has(h)) o.set(h, {h, p: voulu.has(h) || !a[1], q: q.q, t: a[0], j: a[1] ? 1 : 0, e: a[2] || q.n, s: q.s, k: q.k}); } };
+  prend(false); if ([...o.values()].filter(a => a.p).length < voulu.size / 2) prend(true);
+  return PGl[x.k] = [...o.values()].sort((a, b) => a.h.slice(-3) < b.h.slice(-3) ? -1 : 1);
+}
+function pieges(p, k) {
+  document.title = 'Pièges par séance, ' + p.n + ' · Sinusal';
+  if (!PG) { try { PG = JSON.parse(localStorage.getItem(clePG())) || {}; } catch { PG = {}; } }
+  const pose = () => { try { localStorage.setItem(clePG(), JSON.stringify(PG)); } catch {} };
+  const S = SEANCES[p.k], x = S.find(a => a.k === k), s_ = n => n > 1 ? 's' : '';
+  if (!x) {
+    pgR = null;
+    z.innerHTML = `<a class="rt" href="#profs">‹ Tous les profs</a><h1>${esc(p.n)}</h1>${onglets(p, 2)}<p>Les propositions qui ont piégé aux annales, séance par séance. Choisis une séance.</p><div class="l">${S.map(a => { const l = propositions(a), f = l.filter(b => b.h in PG).length, n = l.filter(b => b.p).length; return `<a href="#profs/${p.k}/pieges/${a.k}"><span>${a.n} ${esc(a.t)}<small>${n} piège${s_(n)} et ${l.length - n} proposition${s_(l.length - n)} juste${s_(l.length - n)}, mélangés</small>${f ? `<small>${f} faites sur ${l.length}</small>` : ''}</span><b>${n}</b></a>`; }).join('')}</div>`;
+    return;
+  }
+  const tout = propositions(x), l = pgR ? tout.filter(a => pgR.has(a.h)) : tout, f = l.filter(a => a.h in PG), b = f.filter(a => PG[a.h] === a.j).length, ra = tout.filter(a => a.h in PG && PG[a.h] !== a.j), ent = Q.filter(q => q.m === 'Physiologie' && q.c && x.c.test(q.c) && q.t !== 'T'), ch = ent[0]?.c;
+  z.innerHTML = `<a class="rt" href="#profs/${p.k}/pieges">‹ Séances</a><h1>${x.n} ${esc(x.t)}</h1><p>Pour chaque proposition, décide si tu la coches ou si tu la laisses. Lis bien la consigne : elle demande parfois la fausse.</p>
+  <div class="ba"><b role="status">${f.length ? `${b} bonne${s_(b)} sur ${f.length}` : l.length + ' propositions'}</b><span>${f.length} / ${l.length}</span><i><u style="width:${pct(f.length, l.length)}%"></u></i></div>
+  <div class="afs">${l.slice(0, pgN).map((a, n) => { const r = PG[a.h], vu = r !== undefined; return `<section><p class="mu" style="margin:0">${fr(a.q)}</p><p class="en" id="pg${n}" tabindex="-1">${fr(a.t)}</p>${vu ? `<div class="pg1 ${r === a.j ? 'v' : 'x'}"><b>${r === a.j ? 'Bien vu' : 'Raté'} : ${a.j ? 'à cocher' : 'à laisser'}</b>${a.e ? `<p>${fr(maj1(a.e))}</p>` : ''}<small>${esc(a.s)}. ${a.k === 'o' ? 'Corrigé officiel' : 'Corrigé proposé, non officiel'}</small></div>` : `<div class="bas"><button class="b" data-h="${a.h}" data-n="${n}" data-r="1" aria-describedby="pg${n}">À cocher</button><button class="b" data-h="${a.h}" data-n="${n}" data-r="0" aria-describedby="pg${n}">À laisser</button></div>`}</section>`; }).join('')}</div>
+  ${l.length > pgN ? `<button class="b go2" id="pm">${Math.min(10, l.length - pgN)} de plus</button>` : ''}
+  <div class="row">${ra.length ? `<button class="b" id="pr">Refaire mes ratés (${ra.length})</button>` : ''}${pgR ? '<button class="b" id="pt">Toute la séance</button>' : ''}${ch ? `<a class="b lien" href="#tri/${code({m: 'Physiologie', c: ch})}/go">Faire les QCM entiers (${ent.filter(q => q.c === ch).length})</a>` : ''}</div>${f.length ? '<button class="txt" id="pz">Recommencer</button>' : ''}`;
+  const re = y => { pieges(p, k); scrollTo(0, y); };
+  z.querySelectorAll('[data-h]').forEach(c => c.onclick = () => { PG[c.dataset.h] = +c.dataset.r; pose(); re(scrollY); $('pg' + c.dataset.n).focus({preventScroll: true}); });
+  if ($('pm')) $('pm').onclick = () => { pgN += 10; re(scrollY); };
+  if ($('pr')) $('pr').onclick = () => { pgR = new Set(ra.map(a => a.h)); ra.forEach(a => delete PG[a.h]); pgN = 10; pose(); re(0); };
+  if ($('pt')) $('pt').onclick = () => { pgR = null; pgN = 10; re(0); };
+  if ($('pz')) $('pz').onclick = e => { if (!e.target.dataset.ok) { e.target.dataset.ok = 1; e.target.textContent = 'Effacer tes réponses ? Touche encore pour confirmer'; return; } l.forEach(a => delete PG[a.h]); pgN = 10; pose(); re(0); };
+}
 function portrait(p) {
   document.title = p.n + ' · Sinusal';
   const s = Q.filter(q => q.s === p.t), f = s.filter(fait), j = f.filter(q => note(q) === 1).length, tous = Q.filter(q => prof(q) === p.f).length;
@@ -150,7 +185,7 @@ function portrait(p) {
 
 function matieres() {
   document.title = 'QCM · Sinusal';
-  z.innerHTML = `<h1>QCM et annales</h1><p>Choisis une matière, puis l'année de l'examen.</p><div class="l" style="margin-bottom:18px"><a href="#profs"><span>Comment chaque prof interroge<small>Ses formules, ses pièges et des QCM dans son esprit</small></span><b aria-hidden="true">›</b></a><a href="#tri"><span>Chercher des QCM<small>Par matière, prof, chapitre, type et année</small></span><b aria-hidden="true">›</b></a></div><div class="l">${Object.entries(groupe(Q, 'm')).map(([m, l]) => {
+  z.innerHTML = `<h1>QCM et annales</h1><p>Choisis une matière, puis l'année de l'examen.</p><div class="l" style="margin-bottom:18px"><a href="#profs"><span>Comment chaque prof interroge<small>Ses formules, ses pièges et des QCM dans son esprit</small></span><b aria-hidden="true">›</b></a><a href="#profs/sab/pieges"><span>Physio nerf et muscle, par séance<small>S1 à S5, les pièges de Pr Sabry aux annales</small></span><b aria-hidden="true">›</b></a><a href="#tri"><span>Chercher des QCM<small>Par matière, prof, chapitre, type et année</small></span><b aria-hidden="true">›</b></a></div><div class="l">${Object.entries(groupe(Q, 'm')).map(([m, l]) => {
     const an = Object.keys(groupe(l, 'y')).filter(y => y !== NO).sort((a, b) => rang(a) - rang(b)), f = l.filter(fait).length;
     return `<a href="#${encodeURIComponent(m)}"><span>${esc(m)}<small>${l.length} QCM, ${an[0]}${an.length > 1 ? ' à ' + an.at(-1) : ''}${f ? ` · ${f} faits` : ''}</small></span><b aria-hidden="true">›</b></a>`;
   }).join('')}</div>`;
@@ -214,11 +249,11 @@ function question() {
   };
 }
 function route() {
-  let [m, y, ses] = location.hash.slice(1).split('/').map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
+  let [m, y, ses, sea] = location.hash.slice(1).split('/').map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
   cour = null; const fc = m === 'cartes';
   $('t-qcm').setAttribute('aria-current', fc ? 'false' : 'page'); $('t-cartes').setAttribute('aria-current', fc ? 'page' : 'false');
   if (fc) { cartes(); return; }
-  if (m === 'profs') { const p = PORTRAITS.find(x => x.k === y); p ? ses === 'savoir' && AFFIRMATIONS[p.k] ? affirmations(p) : portrait(p) : profs(); scrollTo(0, 0); return; }
+  if (m === 'profs') { const p = PORTRAITS.find(x => x.k === y); p ? ses === 'pieges' && SEANCES[p.k] ? (pgN = 10, pgR = null, pieges(p, sea)) : ses === 'savoir' && AFFIRMATIONS[p.k] ? affirmations(p) : portrait(p) : profs(); scrollTo(0, 0); return; }
   if (m === 'tri') { const f = Object.fromEntries(new URLSearchParams(y || '')); ses === 'go' ? serieTri(f) : tri(f); scrollTo(0, 0); return; }
   if (!Q.some(q => q.m === m)) matieres(); else if (!y || !Q.some(q => q.m === m && q.y === y)) annees(m); else ouvre(m, y, ses);
   scrollTo(0, 0);
