@@ -92,8 +92,9 @@ function annees(m) {
   const g = groupe(Q.filter(q => q.m === m), 'y');
   z.innerHTML = `<a class="rt" href="#">‹ Matières</a><h1>${esc(m)}</h1><div class="ans">${Object.keys(g).sort((a, b) => rang(b) - rang(a)).map(y => `<a${y === NO ? ' class="no2"' : ''} href="#${encodeURIComponent(m)}/${encodeURIComponent(y)}"><strong>${esc(y)}</strong>${barre(g[y])}</a>`).join('')}</div>${g[NO] ? '<p class="mu">« Année inconnue » : la date de l\'examen n\'est pas notée dans la source.</p>' : ''}`;
 }
-function ouvre(m, y) {
+function ouvre(m, y, ses) {
   serie = {m, y, tout: Q.filter(q => q.m === m && q.y === y), s: '', c: '', e: '', liste: [], n: 0};
+  if (ses && serie.tout.some(q => q.s === ses)) serie.s = ses;
   filtre(); const p = serie.liste.findIndex(q => !fait(q)); serie.n = Math.max(0, p); affiche();
 }
 function filtre() {
@@ -142,11 +143,11 @@ function question() {
   };
 }
 function route() {
-  let [m, y] = location.hash.slice(1).split('/').map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
+  let [m, y, ses] = location.hash.slice(1).split('/').map(x => { try { return decodeURIComponent(x); } catch { return ''; } });
   cour = null; const fc = m === 'cartes';
   $('t-qcm').setAttribute('aria-current', fc ? 'false' : 'page'); $('t-cartes').setAttribute('aria-current', fc ? 'page' : 'false');
   if (fc) { cartes(); return; }
-  if (!Q.some(q => q.m === m)) matieres(); else if (!y || !Q.some(q => q.m === m && q.y === y)) annees(m); else ouvre(m, y);
+  if (!Q.some(q => q.m === m)) matieres(); else if (!y || !Q.some(q => q.m === m && q.y === y)) annees(m); else ouvre(m, y, ses);
   scrollTo(0, 0);
 }
 
