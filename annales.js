@@ -81,9 +81,35 @@ const rang = y => y === NO ? 0 : +y.slice(-4) + (y.length > 4 ? -.5 : 0);
 const barre = l => { const f = l.filter(fait).length; return `<small>${f ? f + ' faits sur ' + l.length : l.length + ' QCM'}</small><i><u style="width:${pct(f, l.length)}%"></u></i>`; };
 const groupe = (l, k) => l.reduce((o, q) => ((o[q[k]] ||= []).push(q), o), {});
 
+// ---------- filtres : prof du cours cette année, d'après la matière et le chapitre
+const PROFS = {
+  'Sémiologie': [[/^Respi/, 'Pr Bahlaoui'], [/^Cardio/, 'Pr Benouna'], [/^Endocrino/, 'Pr Laidi'], [/^Digestif/, 'Pr Benelbarhdadi']],
+  'Physiologie': [[/^Rein/, 'Pr Khalfaoui'], [/^Énergie/, 'Pr Rafai'], [/^(Neurone|Potentiel|Conduction|Structure|Contraction)/, 'Pr Sabry']],
+  'Biochimie clinique': [[/./, 'Pr Kamal'], [/^$/, 'Pr Kamal']],
+  'Fonctions vitales': [[/^Cardio/, 'Pr Kantri'], [/^(Rénal|Immun)/, 'Pr Agrad'], [/^Endocrin/, 'Pr El Aidaoui']],
+  'Anatomie': [[/Œil|Orbite/, 'Pr Bouazza et Pr Razzak'], [/Oreille|Larynx|nasales|Cou |cou et|thyroïde/, 'Pr Essaadi'], [/face|Face|bouche|buccale|orale|Articulation|peauciers|salivaires/, 'Pr Slimani'], [/Thalamus|thalamus/, 'Pr Louraoui et Pr Rghioui'], [/Moelle|Voies|Tronc|Cervelet|Hémisph|Ventric|Vascularisation de l'enc|embryo|Neuro|nerveux/, 'Pr Louraoui']]
+};
+const prof = q => (PROFS[q.m] || []).find(([r]) => r.test(q.c || ''))?.[1] || '';
+const GENRE = {E: 'Examens et partiels', B: 'Examens blancs', C: 'Contrôles continus', F: 'Examens d\'autres facs', T: 'Entraînement'}, QEN = {q: 'QE', h: 'Hors-QE'};
+// f = {m, p, c, t, a, e} : matière, prof, chapitre, genre, année, QE ; qui passe tous les filtres sauf celui nommé
+const passe = (q, f, sauf) => [['m', q.m], ['p', prof(q)], ['c', q.c], ['t', q.t], ['a', q.y], ['e', q.e || '']].every(([k, x]) => k === sauf || !f[k] || f[k] === x);
+function tri(f) {
+  document.title = 'Chercher des QCM · Sinusal';
+  const vals = (k, g) => [...new Set(Q.filter(q => passe(q, f, k)).map(g))].filter(Boolean);
+  const sel = (k, nom, tous, l, nomme = x => x) => l.length || f[k] ? choix('x' + k, nom, f[k] || '', [['', tous], ...l.map(x => [x, nomme(x)])]) : '';
+  const l = Q.filter(q => passe(q, f)), fr_ = l.filter(fait).length;
+  z.innerHTML = `<a class="rt" href="#">‹ Matières</a><h1>Chercher des QCM</h1><p>Combine les filtres, puis lance ta série.</p><div class="fl">
+    ${sel('m', 'Matière', 'Toutes', vals('m', q => q.m))}${sel('p', 'Prof du cours', 'Tous', vals('p', prof).sort())}${sel('c', 'Chapitre', 'Tous', vals('c', q => q.c).sort((a, b) => a.localeCompare(b)))}${sel('t', 'Type', 'Tous', Object.keys(GENRE).filter(k => vals('t', q => q.t).includes(k)), k => GENRE[k])}${sel('a', 'Année', 'Toutes', vals('a', q => q.y).sort((a, b) => rang(b) - rang(a)))}${sel('e', 'QE', 'Tous', vals('e', q => q.e), k => QEN[k])}</div>
+    <p role="status"><b>${l.length} QCM</b>${fr_ ? `, dont ${fr_} déjà faits` : ''}</p>${l.length ? '<button class="b go2" id="xo">Commencer</button>' : ''}<button class="txt" id="xz">Effacer les filtres</button>${f.p ? '<p class="mu">Le prof est celui du cours cette année, pas forcément l\'auteur de la question.</p>' : ''}`;
+  for (const k of 'mpctae') if ($('x' + k)) $('x' + k).onchange = e => { const g = {...f, [k]: e.target.value}; if (k === 'm') { g.p = g.c = ''; } history.replaceState(null, '', '#tri/' + code(g)); tri(g); $('x' + k)?.focus(); };
+  if ($('xo')) $('xo').onclick = () => { location.hash = '#tri/' + code(f) + '/go'; };
+  $('xz').onclick = () => { history.replaceState(null, '', '#tri'); tri({}); };
+}
+const code = f => encodeURIComponent(new URLSearchParams(Object.entries(f).filter(([, x]) => x)).toString());
+
 function matieres() {
   document.title = 'QCM · Sinusal';
-  z.innerHTML = `<h1>QCM et annales</h1><p>Choisis une matière, puis l'année de l'examen.</p><div class="l">${Object.entries(groupe(Q, 'm')).map(([m, l]) => {
+  z.innerHTML = `<h1>QCM et annales</h1><p>Choisis une matière, puis l'année de l'examen.</p><div class="l" style="margin-bottom:18px"><a href="#tri"><span>Chercher des QCM<small>Par matière, prof, chapitre, type et année</small></span><b aria-hidden="true">›</b></a></div><div class="l">${Object.entries(groupe(Q, 'm')).map(([m, l]) => {
     const an = Object.keys(groupe(l, 'y')).filter(y => y !== NO).sort((a, b) => rang(a) - rang(b)), f = l.filter(fait).length;
     return `<a href="#${encodeURIComponent(m)}"><span>${esc(m)}<small>${l.length} QCM, ${an[0]}${an.length > 1 ? ' à ' + an.at(-1) : ''}${f ? ` · ${f} faits` : ''}</small></span><b aria-hidden="true">›</b></a>`;
   }).join('')}</div>`;
@@ -91,6 +117,10 @@ function matieres() {
 function annees(m) {
   const g = groupe(Q.filter(q => q.m === m), 'y');
   z.innerHTML = `<a class="rt" href="#">‹ Matières</a><h1>${esc(m)}</h1><div class="ans">${Object.keys(g).sort((a, b) => rang(b) - rang(a)).map(y => `<a${y === NO ? ' class="no2"' : ''} href="#${encodeURIComponent(m)}/${encodeURIComponent(y)}"><strong>${esc(y)}</strong>${barre(g[y])}</a>`).join('')}</div>${g[NO] ? '<p class="mu">« Année inconnue » : la date de l\'examen n\'est pas notée dans la source.</p>' : ''}`;
+}
+function serieTri(f) {
+  serie = {m: 'tri/' + new URLSearchParams(Object.entries(f).filter(([, x]) => x)), lab: 'Filtres', y: [f.m, f.p, f.c, GENRE[f.t], f.a, QEN[f.e]].filter(Boolean).join(', ') || 'Tous les QCM', tout: Q.filter(q => passe(q, f)), s: '', c: '', e: '', liste: [], n: 0};
+  filtre(); serie.n = Math.max(0, serie.liste.findIndex(q => !fait(q))); affiche();
 }
 function ouvre(m, y, ses) {
   serie = {m, y, tout: Q.filter(q => q.m === m && q.y === y), s: '', c: '', e: '', liste: [], n: 0};
@@ -105,7 +135,7 @@ function filtre() {
 const choix = (id, nom, v, l) => `<label>${nom}<select id="${id}">${l.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 function affiche() {
   const s = serie, ses = Object.keys(groupe(s.tout, 's')), ch = Object.keys(groupe(s.tout, 'c')).filter(Boolean).sort(), l = s.liste, f = l.filter(fait), pts = f.reduce((a, q) => a + note(q), 0);
-  z.innerHTML = `<a class="rt" href="#${encodeURIComponent(s.m)}">‹ ${esc(s.m)}</a><h1>${esc(s.y)}</h1><div class="fl">
+  z.innerHTML = `<a class="rt" href="#${s.lab ? 'tri/' + encodeURIComponent(s.m.slice(4)) : encodeURIComponent(s.m)}">‹ ${esc(s.lab || s.m)}</a><h1>${esc(s.y)}</h1><div class="fl">
     ${ses.length > 1 ? choix('fs', 'Session', s.s, [['', 'Toutes'], ...ses.map(x => [x, x])]) : ''}${ch.length > 1 ? choix('fc', 'Chapitre', s.c, [['', 'Tous'], ...ch.map(x => [x, x])]) : ''}${choix('fe', 'Questions', s.e, [['', 'Toutes'], ['n', 'Pas encore faites'], ['r', 'À refaire'], ['q', 'Examens seulement']])}</div>
     ${l.length ? `<div class="ba"><b id="po">Question ${s.n + 1} sur ${l.length}</b><span id="sc">${f.length ? `${String(pts).replace('.', ',')} / ${f.length} point${f.length > 1 ? 's' : ''}` : ''}</span><i><u style="width:${pct(f.length, l.length)}%"></u></i></div><article id="q" style="margin-top:18px"></article>${f.length ? '<button class="txt" id="rz">Recommencer cette série</button>' : ''}` : `<p>${s.e === 'n' ? 'Tout est fait dans cette série.' : s.e === 'r' ? 'Rien à refaire ici.' : 'Aucune question avec ces filtres.'}</p>`}`;
   for (const [i, k] of [['fs', 's'], ['fc', 'c'], ['fe', 'e']]) if ($(i)) $(i).onchange = e => { s[k] = e.target.value; filtre(); affiche(); $(i)?.focus(); };
@@ -118,7 +148,7 @@ function affiche() {
 function question() {
   const s = serie, q = s.liste[s.n], vu = fait(q), c = vu ? R[q.i][0] : '', nt = vu ? note(q) : 0;
   if (cour?.i !== q.i) cour = {i: q.i, x: new Set()};
-  $('q').innerHTML = `<div class="tg"><span class="${q.t === 'E' ? 'qe' : ''}">${TYPE[q.t]}</span><span>${esc(q.s)}</span>${q.c ? `<span>${esc(q.c)}</span>` : ''}</div><h2 class="en" tabindex="-1" id="en">${fr(q.q)}</h2>
+  $('q').innerHTML = `<div class="tg"><span class="${q.t === 'E' ? 'qe' : ''}">${TYPE[q.t]}</span><span>${esc(q.s)}</span>${q.c ? `<span>${esc(q.c)}</span>` : ''}${q.e ? `<span>${QEN[q.e]}</span>` : ''}</div><h2 class="en" tabindex="-1" id="en">${fr(q.q)}</h2>
   <div class="op">${q.o.map(([t, j, e], k) => { const L = 'ABCDEFGH'[k], pris = c.includes(k);
     return vu ? `<div class="${j ? 'ju' : pris ? 'fx' : ''}"><b>${L}</b><span>${esc(t)}<em>${j ? 'À cocher' : 'À ne pas cocher'}${pris ? ', tu l\'as cochée' : j ? ', tu l\'as oubliée' : ''}</em>${e ? `<small>${esc(maj1(e))}</small>` : ''}</span></div>` : `<button type="button" data-k="${k}" aria-pressed="${cour.x.has(k)}"><b>${L}</b><span>${esc(t)}</span></button>`; }).join('')}</div>
   ${vu ? `<div class="nt" role="status"><p><b>${nt === 1 ? '1 point : tout est juste' : nt ? '0,5 point : juste mais incomplet' : '0 point : ' + ([...c].some(k => !q.o[k][1]) ? 'une proposition fausse cochée' : 'aucune bonne réponse')}</b></p>${q.n ? `<p>${esc(maj1(q.n))}</p>` : ''}<p class="mu">${q.k === 'o' ? 'Corrigé officiel' : 'Corrigé proposé, non officiel'}${q.d ? '. Réponse à vérifier avec ton cours' : ''}${q.x ? '. ' + esc(q.x) : ''}</p></div>` : ''}
@@ -147,6 +177,7 @@ function route() {
   cour = null; const fc = m === 'cartes';
   $('t-qcm').setAttribute('aria-current', fc ? 'false' : 'page'); $('t-cartes').setAttribute('aria-current', fc ? 'page' : 'false');
   if (fc) { cartes(); return; }
+  if (m === 'tri') { const f = Object.fromEntries(new URLSearchParams(y || '')); ses === 'go' ? serieTri(f) : tri(f); scrollTo(0, 0); return; }
   if (!Q.some(q => q.m === m)) matieres(); else if (!y || !Q.some(q => q.m === m && q.y === y)) annees(m); else ouvre(m, y, ses);
   scrollTo(0, 0);
 }
