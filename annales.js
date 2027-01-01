@@ -1,7 +1,7 @@
 // Annales par année : les QCM viennent de Firestore (contenu/annales), lisibles seulement avec un compte.
 import {a as connecte} from './noyau-acces4.js';
 import {o as presence, r as litFiche, s as poseFiche, u as signale, y as litDoc} from './noyau-base2.js';
-import {PORTRAITS, STYLE} from './profs.js?v=1';
+import {PORTRAITS, STYLE, AFFIRMATIONS} from './profs.js?v=2';
 
 const $ = i => document.getElementById(i), z = $('z');
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
@@ -114,11 +114,33 @@ function profs() {
   document.title = 'Comment chaque prof interroge · Sinusal';
   z.innerHTML = `<a class="rt" href="#">‹ Matières</a><h1>Comment chaque prof interroge</h1><p>Ses formules, ses pièges, ce qu'il vise, puis des QCM originaux écrits dans son esprit.</p>${Object.entries(groupe(PORTRAITS, 'm')).map(([m, l]) => `<h2>${esc(m)}</h2><div class="l">${l.map(p => { const s = Q.filter(q => q.s === p.t), f = s.filter(fait).length; return `<a href="#profs/${p.k}"><span>${esc(p.n)}<small>${esc(p.s)}</small><small>${fr(p.une)}</small></span><b>${f ? f + '/' : ''}${s.length} QCM</b></a>`; }).join('')}</div>`).join('')}`;
 }
+const onglets = (p, x) => AFFIRMATIONS[p.k] ? `<div class="ong"><a href="#profs/${p.k}"${x ? '' : ' aria-current="page"'}>Sa manière</a><a href="#profs/${p.k}/savoir"${x ? ' aria-current="page"' : ''}>Tout savoir : affirmations</a></div>` : '';
+// Réponses aux affirmations : gardées sur cet appareil, n° de chapitre.n° → 1 (vrai) ou 0 (faux)
+let VF = null, chap = 0;
+const cleVF = () => 'sinusal-affirmations:' + uid;
+function affirmations(p) {
+  document.title = 'Affirmations, ' + p.n + ' · Sinusal';
+  if (!VF) { try { VF = JSON.parse(localStorage.getItem(cleVF())) || {}; } catch { VF = {}; } }
+  const C = AFFIRMATIONS[p.k], ch = C[chap] || C[0], i = C.indexOf(ch), v = VF[p.k] ||= {}, id = (a, b) => a + '.' + b;
+  const faits = ch.a.filter((_, n) => id(i, n) in v).length, bons = ch.a.filter((x, n) => v[id(i, n)] === x[1]).length;
+  z.innerHTML = `<a class="rt" href="#profs">‹ Tous les profs</a><h1>${esc(p.n)}</h1>${onglets(p, 1)}<p>Lis la phrase, décide, puis lis pourquoi. Une phrase fausse est souvent une phrase vraie, collée au mauvais endroit.</p>
+  <div class="fl">${choix('ac', 'Chapitre', String(i), C.map((c, n) => [String(n), c.t + ' (' + c.a.filter((_, k) => id(n, k) in v).length + '/' + c.a.length + ')']))}</div>
+  <div class="nt"><p><b>Pour comprendre</b></p><p>${fr(ch.c)}</p></div>
+  <p role="status" class="mu">${faits ? `${bons} juste${bons > 1 ? 's' : ''} sur ${faits}` : ch.a.length + ' affirmations'}</p>
+  <div class="afs">${ch.a.map(([q, j, pg, e], n) => { const r = v[id(i, n)], vu = r !== undefined; return `<section><p class="en" id="af${n}" tabindex="-1">${fr(q)}</p>${vu ? `<div class="pg1 ${r === j ? 'v' : 'x'}"><b>${r === j ? 'Bien vu' : 'Raté'} : c'est ${j ? 'vrai' : 'faux'}</b>${pg ? `<small>Piège : ${esc(pg.toLowerCase())}</small>` : ''}<p>${fr(e)}</p></div>` : `<div class="bas"><button class="b" data-n="${n}" data-r="1" aria-describedby="af${n}">Vrai</button><button class="b" data-n="${n}" data-r="0" aria-describedby="af${n}">Faux</button></div>`}</section>`; }).join('')}</div>
+  <div class="bas">${faits ? '<button class="b" id="ar">Recommencer</button>' : ''}${i < C.length - 1 ? '<button class="b go2" id="as">Chapitre suivant</button>' : ''}</div>
+  <p class="mu">Affirmations originales, écrites d'après le cours. Corrigé proposé, non officiel.</p>`;
+  const pose = () => { try { localStorage.setItem(cleVF(), JSON.stringify(VF)); } catch {} };
+  $('ac').onchange = e => { chap = +e.target.value; affirmations(p); $('ac').focus(); };
+  z.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { v[id(i, b.dataset.n)] = +b.dataset.r; pose(); const y = scrollY; affirmations(p); scrollTo(0, y); $('af' + b.dataset.n).focus({preventScroll: true}); });
+  if ($('ar')) $('ar').onclick = () => { ch.a.forEach((_, n) => delete v[id(i, n)]); pose(); affirmations(p); scrollTo(0, 0); };
+  if ($('as')) $('as').onclick = () => { chap = i + 1; affirmations(p); scrollTo(0, 0); };
+}
 function portrait(p) {
   document.title = p.n + ' · Sinusal';
   const s = Q.filter(q => q.s === p.t), f = s.filter(fait), j = f.filter(q => note(q) === 1).length, tous = Q.filter(q => prof(q) === p.f).length;
   const go = `<a class="b go2 lien" href="${serieProf(p)}">${f.length ? 'Continuer' : 'Faire'} les ${s.length} QCM dans ${p.k === 'oei' ? 'leur' : 'son'} esprit</a>`;
-  z.innerHTML = `<a class="rt" href="#profs">‹ Tous les profs</a><h1>${esc(p.n)}</h1><p class="mu">${esc(p.s)}</p><p class="une2">${fr(p.une)}</p>${go}${f.length ? `<p class="mu" style="margin-top:10px">${j} juste${j > 1 ? 's' : ''} sur ${f.length} faits</p>` : ''}
+  z.innerHTML = `<a class="rt" href="#profs">‹ Tous les profs</a><h1>${esc(p.n)}</h1><p class="mu">${esc(p.s)}</p>${onglets(p, 0)}<p class="une2">${fr(p.une)}</p>${go}${f.length ? `<p class="mu" style="margin-top:10px">${j} juste${j > 1 ? 's' : ''} sur ${f.length} faits</p>` : ''}
   <h2>Ses formules</h2><ul>${p.q.map(x => `<li>${fr(x)}</li>`).join('')}</ul>
   <h2>Ses pièges</h2><div class="pg">${p.p.map(([n, a, b]) => `<section><h3>${esc(n)}</h3><p class="v"><b>Juste</b>${fr(a)}</p><p class="x"><b>Piège</b>${fr(b)}</p></section>`).join('')}</div>
   <h2>Ce qu'il faut savoir en priorité</h2><ul>${p.v.map(x => `<li>${fr(x)}</li>`).join('')}</ul>
@@ -196,7 +218,7 @@ function route() {
   cour = null; const fc = m === 'cartes';
   $('t-qcm').setAttribute('aria-current', fc ? 'false' : 'page'); $('t-cartes').setAttribute('aria-current', fc ? 'page' : 'false');
   if (fc) { cartes(); return; }
-  if (m === 'profs') { const p = PORTRAITS.find(x => x.k === y); p ? portrait(p) : profs(); scrollTo(0, 0); return; }
+  if (m === 'profs') { const p = PORTRAITS.find(x => x.k === y); p ? ses === 'savoir' && AFFIRMATIONS[p.k] ? affirmations(p) : portrait(p) : profs(); scrollTo(0, 0); return; }
   if (m === 'tri') { const f = Object.fromEntries(new URLSearchParams(y || '')); ses === 'go' ? serieTri(f) : tri(f); scrollTo(0, 0); return; }
   if (!Q.some(q => q.m === m)) matieres(); else if (!y || !Q.some(q => q.m === m && q.y === y)) annees(m); else ouvre(m, y, ses);
   scrollTo(0, 0);
