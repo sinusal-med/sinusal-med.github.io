@@ -244,7 +244,7 @@ async function deplie(d) {
     let loc = {}; try { loc = JSON.parse(localStorage.getItem(cle())) || {}; } catch {}
     const [d, f] = await Promise.all([banque(), litFiche('annales').then(x => [x], () => null)]);
     if (!d) { z.innerHTML = '<h1>QCM et annales</h1><p>Les annales arrivent bientôt.</p><a class="b" style="display:inline-block" href="./#fiches">Voir les fiches</a>'; return; }
-    R = loc.R || {}; K = loc.K || {}; if (f) reçoit(f[0]); sale = !!loc.sale; Q = (await deplie(d)).filter(q => !/^st-/.test(q.i)).concat(STYLE); garde();
+    R = loc.R || {}; K = loc.K || {}; if (f) reçoit(f[0]); sale = !!loc.sale; Q = (await deplie(d)).filter(q => !/^st-/.test(q.i) && !/mellal/i.test(q.s)).concat(STYLE); garde();
     if (sale) minuteur = setTimeout(enregistre, 3e3);
     presence('Annales par année'); addEventListener('hashchange', route); route();
   } catch { z.innerHTML = '<h1>QCM et annales</h1><p>Le chargement a échoué. Vérifie ta connexion.</p><button class="b" id="re">Réessayer</button>'; $('re').onclick = () => location.reload(); }
