@@ -1,10 +1,11 @@
 // Annales par année : les QCM viennent de Firestore (contenu/annales), lisibles seulement avec un compte.
 import {a as connecte} from './noyau-acces4.js';
 import {o as presence, r as litFiche, s as poseFiche, u as signale, y as litDoc} from './noyau-base2.js';
+import {PORTRAITS, STYLE} from './profs.js?v=1';
 
 const $ = i => document.getElementById(i), z = $('z');
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
-const fr = t => esc(t).replace(/ ([:;?!»])/g, '\u00a0$1');
+const fr = t => esc(t).replace(/ ([:;?!»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
 const maj1 = t => t.charAt(0).toUpperCase() + t.slice(1);
 const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
 const NO = 'Année inconnue', TYPE = {E: 'Examen', B: 'Examen blanc', C: 'Contrôle continu', T: 'Entraînement', F: 'Examen FMPC Casablanca'};
@@ -87,9 +88,9 @@ const PROFS = {
   'Physiologie': [[/^Rein/, 'Pr Khalfaoui'], [/^Énergie/, 'Pr Rafai'], [/^(Neurone|Potentiel|Conduction|Structure|Contraction)/, 'Pr Sabry']],
   'Biochimie clinique': [[/./, 'Pr Kamal'], [/^$/, 'Pr Kamal']],
   'Fonctions vitales': [[/^Cardio/, 'Pr Kantri'], [/^(Rénal|Immun)/, 'Pr Agrad'], [/^Endocrin/, 'Pr El Aidaoui']],
-  'Anatomie': [[/Œil|Orbite/, 'Pr Bouazza et Pr Razzak'], [/Oreille|Larynx|nasales|Cou |cou et|thyroïde/, 'Pr Essaadi'], [/face|Face|bouche|buccale|orale|Articulation|peauciers|salivaires/, 'Pr Slimani'], [/Thalamus|thalamus/, 'Pr Louraoui et Pr Rghioui'], [/Moelle|Voies|Tronc|Cervelet|Hémisph|Ventric|Vascularisation de l'enc|embryo|Neuro|nerveux/, 'Pr Louraoui']]
+  'Anatomie': [[/Œil|Orbite/, 'Pr Bouazza et Pr Razzak'], [/nasales/, 'Pr Hajjij'], [/Oreille|Larynx|Cou |cou et|thyroïde/, 'Pr Essaadi'], [/face|Face|bouche|buccale|orale|Articulation|peauciers|salivaires/, 'Pr Slimani'], [/Thalamus|thalamus/, 'Pr Louraoui et Pr Rghioui'], [/Moelle|Voies|Tronc|Cervelet|Hémisph|Ventric|Vascularisation de l'enc|embryo|Neuro|nerveux/, 'Pr Louraoui']]
 };
-const prof = q => (PROFS[q.m] || []).find(([r]) => r.test(q.c || ''))?.[1] || '';
+const prof = q => q.p || (PROFS[q.m] || []).find(([r]) => r.test(q.c || ''))?.[1] || '';
 const GENRE = {E: 'Examens et partiels', B: 'Examens blancs', C: 'Contrôles continus', F: 'FMPC Casablanca', T: 'Entraînement'}, QEN = {q: 'QE', h: 'Hors-QE'};
 // f = {m, p, c, t, a, e} : matière, prof, chapitre, genre, année, QE ; qui passe tous les filtres sauf celui nommé
 const passe = (q, f, sauf) => [['m', q.m], ['p', prof(q)], ['c', q.c], ['t', q.t], ['a', q.y], ['e', q.e || '']].every(([k, x]) => k === sauf || !f[k] || f[k] === x);
@@ -107,9 +108,27 @@ function tri(f) {
 }
 const code = f => encodeURIComponent(new URLSearchParams(Object.entries(f).filter(([, x]) => x)).toString());
 
+// ---------- manière de questionner de chaque prof
+const serieProf = p => '#' + [p.m, '2026-2027', p.t].map(encodeURIComponent).join('/');
+function profs() {
+  document.title = 'Comment chaque prof interroge · Sinusal';
+  z.innerHTML = `<a class="rt" href="#">‹ Matières</a><h1>Comment chaque prof interroge</h1><p>Ses formules, ses pièges, ce qu'il vise, puis des QCM originaux écrits dans son esprit.</p>${Object.entries(groupe(PORTRAITS, 'm')).map(([m, l]) => `<h2>${esc(m)}</h2><div class="l">${l.map(p => { const s = Q.filter(q => q.s === p.t), f = s.filter(fait).length; return `<a href="#profs/${p.k}"><span>${esc(p.n)}<small>${esc(p.s)}</small><small>${fr(p.une)}</small></span><b>${f ? f + '/' : ''}${s.length} QCM</b></a>`; }).join('')}</div>`).join('')}`;
+}
+function portrait(p) {
+  document.title = p.n + ' · Sinusal';
+  const s = Q.filter(q => q.s === p.t), f = s.filter(fait), j = f.filter(q => note(q) === 1).length, tous = Q.filter(q => prof(q) === p.f).length;
+  const go = `<a class="b go2 lien" href="${serieProf(p)}">${f.length ? 'Continuer' : 'Faire'} les ${s.length} QCM dans ${p.k === 'oei' ? 'leur' : 'son'} esprit</a>`;
+  z.innerHTML = `<a class="rt" href="#profs">‹ Tous les profs</a><h1>${esc(p.n)}</h1><p class="mu">${esc(p.s)}</p><p class="une2">${fr(p.une)}</p>${go}${f.length ? `<p class="mu" style="margin-top:10px">${j} juste${j > 1 ? 's' : ''} sur ${f.length} faits</p>` : ''}
+  <h2>Ses formules</h2><ul>${p.q.map(x => `<li>${fr(x)}</li>`).join('')}</ul>
+  <h2>Ses pièges</h2><div class="pg">${p.p.map(([n, a, b]) => `<section><h3>${esc(n)}</h3><p class="v"><b>Juste</b>${fr(a)}</p><p class="x"><b>Piège</b>${fr(b)}</p></section>`).join('')}</div>
+  <h2>Ce qu'il faut savoir en priorité</h2><ul>${p.v.map(x => `<li>${fr(x)}</li>`).join('')}</ul>
+  <h2>Ton réflexe</h2><p>${fr(p.r)}</p>${go}${tous > s.length ? `<p style="margin-top:12px"><a class="rt" href="#tri/${code({m: p.m, p: p.f})}">Voir les ${tous} QCM de ses cours ›</a></p>` : ''}
+  <p class="mu">${p.z ? esc(p.z) + ' ' : ''}Portrait écrit à partir de ses cours, de contrôles, d'examens blancs et d'annales. Il aide à s'entraîner, il ne prédit pas le sujet.</p>`;
+}
+
 function matieres() {
   document.title = 'QCM · Sinusal';
-  z.innerHTML = `<h1>QCM et annales</h1><p>Choisis une matière, puis l'année de l'examen.</p><div class="l" style="margin-bottom:18px"><a href="#tri"><span>Chercher des QCM<small>Par matière, prof, chapitre, type et année</small></span><b aria-hidden="true">›</b></a></div><div class="l">${Object.entries(groupe(Q, 'm')).map(([m, l]) => {
+  z.innerHTML = `<h1>QCM et annales</h1><p>Choisis une matière, puis l'année de l'examen.</p><div class="l" style="margin-bottom:18px"><a href="#profs"><span>Comment chaque prof interroge<small>Ses formules, ses pièges et des QCM dans son esprit</small></span><b aria-hidden="true">›</b></a><a href="#tri"><span>Chercher des QCM<small>Par matière, prof, chapitre, type et année</small></span><b aria-hidden="true">›</b></a></div><div class="l">${Object.entries(groupe(Q, 'm')).map(([m, l]) => {
     const an = Object.keys(groupe(l, 'y')).filter(y => y !== NO).sort((a, b) => rang(a) - rang(b)), f = l.filter(fait).length;
     return `<a href="#${encodeURIComponent(m)}"><span>${esc(m)}<small>${l.length} QCM, ${an[0]}${an.length > 1 ? ' à ' + an.at(-1) : ''}${f ? ` · ${f} faits` : ''}</small></span><b aria-hidden="true">›</b></a>`;
   }).join('')}</div>`;
@@ -177,6 +196,7 @@ function route() {
   cour = null; const fc = m === 'cartes';
   $('t-qcm').setAttribute('aria-current', fc ? 'false' : 'page'); $('t-cartes').setAttribute('aria-current', fc ? 'page' : 'false');
   if (fc) { cartes(); return; }
+  if (m === 'profs') { const p = PORTRAITS.find(x => x.k === y); p ? portrait(p) : profs(); scrollTo(0, 0); return; }
   if (m === 'tri') { const f = Object.fromEntries(new URLSearchParams(y || '')); ses === 'go' ? serieTri(f) : tri(f); scrollTo(0, 0); return; }
   if (!Q.some(q => q.m === m)) matieres(); else if (!y || !Q.some(q => q.m === m && q.y === y)) annees(m); else ouvre(m, y, ses);
   scrollTo(0, 0);
@@ -202,7 +222,7 @@ async function deplie(d) {
     let loc = {}; try { loc = JSON.parse(localStorage.getItem(cle())) || {}; } catch {}
     const [d, f] = await Promise.all([banque(), litFiche('annales').then(x => [x], () => null)]);
     if (!d) { z.innerHTML = '<h1>QCM et annales</h1><p>Les annales arrivent bientôt.</p><a class="b" style="display:inline-block" href="./#fiches">Voir les fiches</a>'; return; }
-    R = loc.R || {}; K = loc.K || {}; if (f) reçoit(f[0]); sale = !!loc.sale; Q = await deplie(d); garde();
+    R = loc.R || {}; K = loc.K || {}; if (f) reçoit(f[0]); sale = !!loc.sale; Q = (await deplie(d)).filter(q => !/^st-/.test(q.i)).concat(STYLE); garde();
     if (sale) minuteur = setTimeout(enregistre, 3e3);
     presence('Annales par année'); addEventListener('hashchange', route); route();
   } catch { z.innerHTML = '<h1>QCM et annales</h1><p>Le chargement a échoué. Vérifie ta connexion.</p><button class="b" id="re">Réessayer</button>'; $('re').onclick = () => location.reload(); }
