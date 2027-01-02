@@ -3,6 +3,7 @@ import {a as connecte} from './noyau-acces4.js';
 import {o as presence, r as litFiche, s as poseFiche, u as signale, y as litDoc} from './noyau-base2.js';
 import {PORTRAITS, STYLE, AFFIRMATIONS} from './profs.js?v=2';
 import {SEANCES, empreinte} from './pieges.js?v=1';
+import {COURS, SUITE, coursDe} from './cours.js?v=1';
 
 const $ = i => document.getElementById(i), z = $('z');
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
@@ -183,9 +184,33 @@ function portrait(p) {
   <p class="mu">${p.z ? esc(p.z) + ' ' : ''}Portrait écrit à partir de ses cours, de contrôles, d'examens blancs et d'annales. Il aide à s'entraîner, il ne prédit pas le sujet.</p>`;
 }
 
+// ---------- après chaque cours : QCM à la manière du prof, et à côté les vraies questions tombées
+const fichesDe = Object.fromEntries(COURS.map(c => [c.k, c])), SOURCES = [['partiel', 'Partiel de l\'année dernière', q => q.t === 'E' && /^Partiel 2025-2026/.test(q.s)], ['blancs', 'Examens blancs', q => q.t === 'B'], ['annales', 'Annales et contrôles', q => 'ECF'.includes(q.t) && !/^Partiel 2025-2026/.test(q.s)]];
+const duProf = c => Q.filter(q => q.t === 'T' && !/^Partiel blanc/.test(q.s) && q.m === c.m && coursDe(q) === c.k), vraies = c => Q.filter(q => q.t !== 'T' && q.m === c.m && coursDe(q) === c.k).sort((a, b) => SOURCES.findIndex(s => s[2](a)) - SOURCES.findIndex(s => s[2](b)) || rang(b.y) - rang(a.y));
+const avance = l => { const f = l.filter(fait), j = f.filter(q => note(q) === 1).length; return f.length ? `${f.length} faits sur ${l.length}, ${j} juste${j > 1 ? 's' : ''}` : ''; };
+function listeCours() {
+  document.title = 'QCM par cours · Sinusal';
+  z.innerHTML = `<a class="rt" href="#">‹ Matières</a><h1>QCM par cours</h1><p>Après chaque cours : des QCM à la manière du prof, et les questions déjà tombées.</p>${Object.entries(groupe(COURS, 'm')).map(([m, l]) => `<h2>${esc(m)}</h2>${Object.entries(groupe(l, 'g')).map(([g, x]) => `${Object.keys(groupe(l, 'g')).length > 1 && m === 'Anatomie' ? `<h3>${esc(g)}</h3>` : ''}<div class="l">${x.map(c => { const v = vraies(c).length; return `<a href="#cours/${c.k}"><span>${esc(c.n)}<small>${duProf(c).length} QCM style prof${v ? `, ${v} question${v > 1 ? 's' : ''} tombée${v > 1 ? 's' : ''}` : ''}</small></span><b aria-hidden="true">›</b></a>`; }).join('')}</div>`).join('')}`).join('')}`;
+}
+function cours(c, quoi) {
+  const P = duProf(c), V = vraies(c), L = SOURCES.map(([k, n, f]) => [k, n, V.filter(f)]), nom = /^Pr .* et /.test(c.p) ? 'des profs' : 'du prof';
+  const l = quoi === 'prof' ? P : quoi === 'tout' ? V : L.find(x => x[0] === quoi)?.[2];
+  if (l?.length) {
+    serie = {m: '', lab: c.n, ret: 'cours/' + c.k, y: quoi === 'prof' ? 'À la manière ' + nom : quoi === 'tout' ? 'Déjà tombées' : L.find(x => x[0] === quoi)[1], tout: l, s: '', c: '', e: '', liste: [], n: 0};
+    filtre(); serie.n = Math.max(0, serie.liste.findIndex(q => !fait(q))); document.title = c.n + ' · Sinusal'; affiche(); return;
+  }
+  document.title = c.n + ' · Sinusal';
+  const fin = l => l.every(fait) ? 'Revoir' : l.some(fait) ? 'Continuer' : 'Commencer';
+  z.innerHTML = `<a class="rt" href="#cours">‹ Tous les cours</a><h1>${esc(c.n)}</h1><p class="mu">${esc(c.p)}</p><div class="duo">
+  <section class="d1"><h2>À la manière ${nom}</h2><p>QCM originaux : ses énoncés courts, ses 4 propositions, son mot changé.</p><strong>${P.length}<span> QCM</span></strong>${avance(P) ? `<p class="av">${avance(P)}</p>` : ''}<a href="#cours/${c.k}/prof">${fin(P)}</a></section>
+  <section class="d2"><h2>Déjà tombées</h2>${V.length ? `<p>Les vraies questions : partiel, blancs, annales.</p><strong>${V.length}<span> question${V.length > 1 ? 's' : ''}</span></strong>${avance(V) ? `<p class="av">${avance(V)}</p>` : ''}<a href="#cours/${c.k}/tout">${fin(V)}</a>` : '<p>Aucune question retrouvée sur ce cours dans les sujets du site.</p>'}</section></div>
+  ${V.length ? `<h2>Choisir la source</h2><div class="l">${L.filter(x => x[2].length).map(([k, n, x]) => `<a href="#cours/${c.k}/${k}"><span>${n}<small>${[...new Set(x.map(q => q.s))].slice(0, 3).map(esc).join(', ')}${new Set(x.map(q => q.s)).size > 3 ? '…' : ''}</small></span><b>${x.length}</b></a>`).join('')}</div>` : ''}
+  ${c.f.length ? `<p style="margin-top:22px"><a class="b lien" href="fiche.html?f=${c.f[0]}">Revoir le cours</a></p>` : ''}<p class="mu">Commence par les QCM style prof, puis garde les vraies questions pour te tester. Le tri par cours est automatique : signale une question mal rangée.</p>`;
+}
+
 function matieres() {
   document.title = 'QCM · Sinusal';
-  z.innerHTML = `<h1>QCM et annales</h1><p>Choisis une matière, puis l'année de l'examen.</p><div class="l" style="margin-bottom:18px"><a href="#profs"><span>Comment chaque prof interroge<small>Ses formules, ses pièges et des QCM dans son esprit</small></span><b aria-hidden="true">›</b></a><a href="#profs/sab/pieges"><span>Physio nerf et muscle, par séance<small>S1 à S5, les pièges de Pr Sabry aux annales</small></span><b aria-hidden="true">›</b></a><a href="#tri"><span>Chercher des QCM<small>Par matière, prof, chapitre, type et année</small></span><b aria-hidden="true">›</b></a></div><div class="l">${Object.entries(groupe(Q, 'm')).map(([m, l]) => {
+  z.innerHTML = `<h1>QCM et annales</h1><p>Choisis une matière, puis l'année de l'examen.</p><div class="l" style="margin-bottom:18px"><a href="#cours"><span>QCM par cours<small>À la manière du prof, avec les questions déjà tombées</small></span><b aria-hidden="true">›</b></a><a href="#profs"><span>Comment chaque prof interroge<small>Ses formules, ses pièges et des QCM dans son esprit</small></span><b aria-hidden="true">›</b></a><a href="#profs/sab/pieges"><span>Physio nerf et muscle, par séance<small>S1 à S5, les pièges de Pr Sabry aux annales</small></span><b aria-hidden="true">›</b></a><a href="#tri"><span>Chercher des QCM<small>Par matière, prof, chapitre, type et année</small></span><b aria-hidden="true">›</b></a></div><div class="l">${Object.entries(groupe(Q, 'm')).map(([m, l]) => {
     const an = Object.keys(groupe(l, 'y')).filter(y => y !== NO).sort((a, b) => rang(a) - rang(b)), f = l.filter(fait).length;
     return `<a href="#${encodeURIComponent(m)}"><span>${esc(m)}<small>${l.length} QCM, ${an[0]}${an.length > 1 ? ' à ' + an.at(-1) : ''}${f ? ` · ${f} faits` : ''}</small></span><b aria-hidden="true">›</b></a>`;
   }).join('')}</div>`;
@@ -211,7 +236,7 @@ function filtre() {
 const choix = (id, nom, v, l) => `<label>${nom}<select id="${id}">${l.map(([k, t]) => `<option value="${esc(k)}"${k === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
 function affiche() {
   const s = serie, ses = Object.keys(groupe(s.tout, 's')), ch = Object.keys(groupe(s.tout, 'c')).filter(Boolean).sort(), l = s.liste, f = l.filter(fait), pts = f.reduce((a, q) => a + note(q), 0);
-  z.innerHTML = `<a class="rt" href="#${s.lab ? 'tri/' + encodeURIComponent(s.m.slice(4)) : encodeURIComponent(s.m)}">‹ ${esc(s.lab || s.m)}</a><h1>${esc(s.y)}</h1><div class="fl">
+  z.innerHTML = `<a class="rt" href="#${s.ret || (s.lab ? 'tri/' + encodeURIComponent(s.m.slice(4)) : encodeURIComponent(s.m))}">‹ ${esc(s.lab || s.m)}</a><h1>${esc(s.y)}</h1><div class="fl">
     ${ses.length > 1 ? choix('fs', 'Session', s.s, [['', 'Toutes'], ...ses.map(x => [x, x])]) : ''}${ch.length > 1 ? choix('fc', 'Chapitre', s.c, [['', 'Tous'], ...ch.map(x => [x, x])]) : ''}${choix('fe', 'Questions', s.e, [['', 'Toutes'], ['n', 'Pas encore faites'], ['r', 'À refaire'], ['q', 'Examens seulement']])}</div>
     ${l.length ? `<div class="ba"><b id="po">Question ${s.n + 1} sur ${l.length}</b><span id="sc">${f.length ? `${String(pts).replace('.', ',')} / ${f.length} point${f.length > 1 ? 's' : ''}` : ''}</span><i><u style="width:${pct(f.length, l.length)}%"></u></i></div><article id="q" style="margin-top:18px"></article>${f.length ? '<button class="txt" id="rz">Recommencer cette série</button>' : ''}` : `<p>${s.e === 'n' ? 'Tout est fait dans cette série.' : s.e === 'r' ? 'Rien à refaire ici.' : 'Aucune question avec ces filtres.'}</p>`}`;
   for (const [i, k] of [['fs', 's'], ['fc', 'c'], ['fe', 'e']]) if ($(i)) $(i).onchange = e => { s[k] = e.target.value; filtre(); affiche(); $(i)?.focus(); };
@@ -254,6 +279,7 @@ function route() {
   $('t-qcm').setAttribute('aria-current', fc ? 'false' : 'page'); $('t-cartes').setAttribute('aria-current', fc ? 'page' : 'false');
   if (fc) { cartes(); return; }
   if (m === 'profs') { const p = PORTRAITS.find(x => x.k === y); p ? ses === 'pieges' && SEANCES[p.k] ? (pgN = 10, pgR = null, pieges(p, sea)) : ses === 'savoir' && AFFIRMATIONS[p.k] ? affirmations(p) : portrait(p) : profs(); scrollTo(0, 0); return; }
+  if (m === 'cours') { const c = fichesDe[y]; c ? cours(c, ses) : listeCours(); scrollTo(0, 0); return; }
   if (m === 'tri') { const f = Object.fromEntries(new URLSearchParams(y || '')); ses === 'go' ? serieTri(f) : tri(f); scrollTo(0, 0); return; }
   if (!Q.some(q => q.m === m)) matieres(); else if (!y || !Q.some(q => q.m === m && q.y === y)) annees(m); else ouvre(m, y, ses);
   scrollTo(0, 0);
@@ -279,7 +305,7 @@ async function deplie(d) {
     let loc = {}; try { loc = JSON.parse(localStorage.getItem(cle())) || {}; } catch {}
     const [d, f] = await Promise.all([banque(), litFiche('annales').then(x => [x], () => null)]);
     if (!d) { z.innerHTML = '<h1>QCM et annales</h1><p>Les annales arrivent bientôt.</p><a class="b" style="display:inline-block" href="./#fiches">Voir les fiches</a>'; return; }
-    R = loc.R || {}; K = loc.K || {}; if (f) reçoit(f[0]); sale = !!loc.sale; Q = (await deplie(d)).filter(q => !/^st-/.test(q.i) && !/mellal/i.test(q.s)).concat(STYLE); garde();
+    R = loc.R || {}; K = loc.K || {}; if (f) reçoit(f[0]); sale = !!loc.sale; Q = (await deplie(d)).filter(q => !/^st-/.test(q.i) && !/mellal/i.test(q.s)).concat(STYLE, SUITE); { const de = {}; for (const c of COURS) for (const a of c.a || []) de['st-' + a] = c; for (const q of STYLE) if (de[q.i]) { q.co = de[q.i].k; q.c = de[q.i].n; } for (const q of SUITE) q.co = q.i.match(/^co-([a-z]+)/)[1]; } garde();
     if (sale) minuteur = setTimeout(enregistre, 3e3);
     presence('Annales par année'); addEventListener('hashchange', route); route();
   } catch { z.innerHTML = '<h1>QCM et annales</h1><p>Le chargement a échoué. Vérifie ta connexion.</p><button class="b" id="re">Réessayer</button>'; $('re').onclick = () => location.reload(); }
