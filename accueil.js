@@ -46,7 +46,7 @@ function E(){
   if(!m)route=[];
   n("bh").hidden=!!m;n("bt").hidden=!!m;
   if(m){n("no").hidden=n("to").hidden=!0;let l=y[m[0]];
-    n("li").innerHTML=p?entete(m[0],"#fiches/"+m[1],p[1],p[2],p[0],p[3])+`<div class="g g1">${p[3].map(x=>qz(x)()).join("")}</div><h2>Autres parties</h2><div class="fi au">${m[3].filter(x=>x!==p).map(x=>`<a href="#fiches/${m[1]}/${x[1]}">${d(x[0])}</a>`).join("")}</div>`
+    n("li").innerHTML=p?entete(m[0],"#fiches/"+m[1],p[1],p[2],p[0],p[3])+`<div class="g g1">${p[3].map(x=>qz(x)()).join("")}</div>${p[1]==="maxillo"?`<a class="an" style="margin-top:12px" href="annales.html#cours/maxillo"><span>Annales maxillo<small>Toute la série, 28 questions corrigées</small></span><b aria-hidden="true">›</b></a>`:""}<h2>Autres parties</h2><div class="fi au">${m[3].filter(x=>x!==p).map(x=>`<a href="#fiches/${m[1]}/${x[1]}">${d(x[0])}</a>`).join("")}</div>`
     :entete("Bibliothèque","#fiches",m[1],m[2],m[0],l)+(m[3][0][2]?`<div class="tus">${m[3].map(x=>tuile(`#fiches/${m[1]}/${x[1]}`,x[1],x[2],x[0],x[3],x[3].slice(0,3).map(z=>z[0].split(" : ")[0]).join(", ")+(x[3].length>3?"…":""))).join("")}</div>`:m[3].map(x=>`<h2>${d(x[0])}</h2><div class="g g1">${x[3].map(z=>qz(z)()).join("")}</div>`).join(""));
     return}
   n("fi").innerHTML=[["","Matières"],["*f","Favoris"],["*c","Commencées"]].map(([k,x])=>`<button data-k="${k}" aria-pressed="${k===filtre}">${x}</button>`).join("");FX();N()

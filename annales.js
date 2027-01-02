@@ -185,12 +185,21 @@ function portrait(p) {
 }
 
 // ---------- après chaque cours : QCM à la manière du prof, et à côté les vraies questions tombées
-const fichesDe = Object.fromEntries(COURS.map(c => [c.k, c])), SOURCES = [['partiel', 'Partiel de l\'année dernière', q => q.t === 'E' && /^Partiel 2025-2026/.test(q.s)], ['blancs', 'Examens blancs', q => q.t === 'B'], ['annales', 'Annales et contrôles', q => 'ECF'.includes(q.t) && !/^Partiel 2025-2026/.test(q.s)]];
+const MAX = 'Annales maxillo';
+// Fichier chiffré : lisible avec la clé que seule la base donne aux inscrits. Une question déjà dans la banque est étiquetée, pas doublée.
+async function annalesMaxillo() {
+  const k = (await litDoc('cle2'))?.k; if (!k) return;
+  const o = new Uint8Array(await (await fetch('a/maxillo.bin?v=1')).arrayBuffer()), c = await crypto.subtle.importKey('raw', Uint8Array.from(atob(k), x => x.charCodeAt(0)), 'AES-GCM', false, ['decrypt']);
+  const z_ = await crypto.subtle.decrypt({name: 'AES-GCM', iv: o.subarray(0, 12)}, c, o.subarray(12)), L = JSON.parse(await new Response(new Blob([z_]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  const mots = q => q.o.map(a => String(a[0]).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(l|le|la|les|un|une|d|de|du|des|groupe|muscle|nerf|artere|se|trouve|est)\b/g, '').replace(/ +/g, '')).sort(), B = Q.filter(q => q.m === 'Anatomie' && q.t === 'E' && /^(Examen|Annales) \(/.test(q.s)).map(q => [q, mots(q)]);
+  for (const q of L) { const w = mots(q), d = B.find(([b, v]) => v.length === w.length && v.filter(x => w.includes(x)).length >= w.length - 1 && b.s !== MAX && b.o.filter(a => a[1]).length === q.o.filter(a => a[1]).length); if (d) Object.assign(d[0], {s: MAX, co: q.co, c: q.c, p: q.p, q: q.q, o: d[0].o.map(a => a[2] ? a : [a[0], a[1], (q.o.find(z => z[0] === a[0]) || [])[2] || ''])}); else Q.push(q); }
+}
+const fichesDe = Object.fromEntries(COURS.map(c => [c.k, c])), SOURCES = [['partiel', 'Partiel de l\'année dernière', q => q.t === 'E' && /^Partiel 2025-2026/.test(q.s)], ['maxillo', 'Annales maxillo', q => q.s === MAX], ['blancs', 'Examens blancs', q => q.t === 'B'], ['annales', 'Annales et contrôles', q => 'ECF'.includes(q.t) && q.s !== MAX && !/^Partiel 2025-2026/.test(q.s)]];
 const duProf = c => Q.filter(q => q.t === 'T' && !/^Partiel blanc/.test(q.s) && q.m === c.m && coursDe(q) === c.k), vraies = c => Q.filter(q => q.t !== 'T' && q.m === c.m && coursDe(q) === c.k).sort((a, b) => SOURCES.findIndex(s => s[2](a)) - SOURCES.findIndex(s => s[2](b)) || rang(b.y) - rang(a.y));
 const avance = l => { const f = l.filter(fait), j = f.filter(q => note(q) === 1).length; return f.length ? `${f.length} faits sur ${l.length}, ${j} juste${j > 1 ? 's' : ''}` : ''; };
 function listeCours() {
   document.title = 'QCM par cours · Sinusal';
-  z.innerHTML = `<a class="rt" href="#">‹ Matières</a><h1>QCM par cours</h1><p>Après chaque cours : des QCM à la manière du prof, et les questions déjà tombées.</p>${Object.entries(groupe(COURS, 'm')).map(([m, l]) => `<h2>${esc(m)}</h2>${Object.entries(groupe(l, 'g')).map(([g, x]) => `${Object.keys(groupe(l, 'g')).length > 1 && m === 'Anatomie' ? `<h3>${esc(g)}</h3>` : ''}<div class="l">${x.map(c => { const v = vraies(c).length; return `<a href="#cours/${c.k}"><span>${esc(c.n)}<small>${duProf(c).length} QCM style prof${v ? `, ${v} question${v > 1 ? 's' : ''} tombée${v > 1 ? 's' : ''}` : ''}</small></span><b aria-hidden="true">›</b></a>`; }).join('')}</div>`).join('')}`).join('')}`;
+  z.innerHTML = `<a class="rt" href="#">‹ Matières</a><h1>QCM par cours</h1><p>Après chaque cours : des QCM à la manière du prof, et les questions déjà tombées.</p>${Object.entries(groupe(COURS, 'm')).map(([m, l]) => `<h2>${esc(m)}</h2>${Object.entries(groupe(l, 'g')).map(([g, x]) => `${Object.keys(groupe(l, 'g')).length > 1 && m === 'Anatomie' ? `<h3>${esc(g)}</h3>` : ''}<div class="l">${x.map(c => { const v = vraies(c).length; return `<a href="#cours/${c.k}"><span>${esc(c.n)}<small>${duProf(c).length} QCM style prof${v ? `, ${v} question${v > 1 ? 's' : ''} tombée${v > 1 ? 's' : ''}` : ''}</small></span><b aria-hidden="true">›</b></a>`; }).join('')}${g === 'Maxillo-facial' && Q.some(q => q.s === MAX) ? `<a href="#cours/maxillo"><span>Annales maxillo, toute la série<small>${Q.filter(q => q.s === MAX).length} questions, tous chapitres mélangés</small></span><b aria-hidden="true">›</b></a>` : ''}</div>`).join('')}`).join('')}`;
 }
 function cours(c, quoi) {
   const P = duProf(c), V = vraies(c), L = SOURCES.map(([k, n, f]) => [k, n, V.filter(f)]), nom = /^Pr .* et /.test(c.p) ? 'des profs' : 'du prof';
@@ -279,6 +288,7 @@ function route() {
   $('t-qcm').setAttribute('aria-current', fc ? 'false' : 'page'); $('t-cartes').setAttribute('aria-current', fc ? 'page' : 'false');
   if (fc) { cartes(); return; }
   if (m === 'profs') { const p = PORTRAITS.find(x => x.k === y); p ? ses === 'pieges' && SEANCES[p.k] ? (pgN = 10, pgR = null, pieges(p, sea)) : ses === 'savoir' && AFFIRMATIONS[p.k] ? affirmations(p) : portrait(p) : profs(); scrollTo(0, 0); return; }
+  if (m === 'cours' && y === 'maxillo') { const l = Q.filter(q => q.s === MAX); if (l.length) { serie = {m: '', lab: 'Tous les cours', ret: 'cours', y: MAX, tout: l, s: '', c: '', e: '', liste: [], n: 0}; filtre(); serie.n = Math.max(0, serie.liste.findIndex(q => !fait(q))); document.title = 'Annales maxillo · Sinusal'; affiche(); scrollTo(0, 0); return; } }
   if (m === 'cours') { const c = fichesDe[y]; c ? cours(c, ses) : listeCours(); scrollTo(0, 0); return; }
   if (m === 'tri') { const f = Object.fromEntries(new URLSearchParams(y || '')); ses === 'go' ? serieTri(f) : tri(f); scrollTo(0, 0); return; }
   if (!Q.some(q => q.m === m)) matieres(); else if (!y || !Q.some(q => q.m === m && q.y === y)) annees(m); else ouvre(m, y, ses);
@@ -305,7 +315,7 @@ async function deplie(d) {
     let loc = {}; try { loc = JSON.parse(localStorage.getItem(cle())) || {}; } catch {}
     const [d, f] = await Promise.all([banque(), litFiche('annales').then(x => [x], () => null)]);
     if (!d) { z.innerHTML = '<h1>QCM et annales</h1><p>Les annales arrivent bientôt.</p><a class="b" style="display:inline-block" href="./#fiches">Voir les fiches</a>'; return; }
-    R = loc.R || {}; K = loc.K || {}; if (f) reçoit(f[0]); sale = !!loc.sale; Q = (await deplie(d)).filter(q => !/^st-/.test(q.i) && !/mellal/i.test(q.s)).concat(STYLE, SUITE); { const de = {}; for (const c of COURS) for (const a of c.a || []) de['st-' + a] = c; for (const q of STYLE) if (de[q.i]) { q.co = de[q.i].k; q.c = de[q.i].n; } for (const q of SUITE) q.co = q.i.match(/^co-([a-z]+)/)[1]; } garde();
+    R = loc.R || {}; K = loc.K || {}; if (f) reçoit(f[0]); sale = !!loc.sale; Q = (await deplie(d)).filter(q => !/^st-/.test(q.i) && !/mellal/i.test(q.s)).concat(STYLE, SUITE); { const de = {}; for (const c of COURS) for (const a of c.a || []) de['st-' + a] = c; for (const q of STYLE) if (de[q.i]) { q.co = de[q.i].k; q.c = de[q.i].n; } for (const q of SUITE) q.co = q.i.match(/^co-([a-z]+)/)[1]; } await annalesMaxillo().catch(() => {}); garde();
     if (sale) minuteur = setTimeout(enregistre, 3e3);
     presence('Annales par année'); addEventListener('hashchange', route); route();
   } catch { z.innerHTML = '<h1>QCM et annales</h1><p>Le chargement a échoué. Vérifie ta connexion.</p><button class="b" id="re">Réessayer</button>'; $('re').onclick = () => location.reload(); }
